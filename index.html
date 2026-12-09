@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Reference Box</title>
+<style>
+:root{--bg:#111214;--panel:#1b1d21;--line:#2c2f35;--text:#ececec;--sub:#9a9fa8;--acc:#ffd24a;--acc2:#4aa8ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Hiragino Sans",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--sub)}
+button.primary{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+button.danger{color:#ff7b7b}
+input,textarea,select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{resize:vertical}
+header{position:sticky;top:0;z-index:5;background:rgba(17,18,20,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 16px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h1{font-size:16px;margin:0 8px 0 0;letter-spacing:.04em}
+.grow{flex:1;min-width:160px}
+.filters{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.frow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.frow .lab{color:var(--sub);font-size:12px;width:48px;flex:none}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 11px;font-size:13px;cursor:pointer;user-select:none}
+.chip.on{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+.chip.sm{padding:1px 8px;font-size:12px}
+main{padding:16px}
+.count{color:var(--sub);font-size:12px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.card.sel{outline:2px solid var(--acc2)}
+.thumb{aspect-ratio:16/9;background:#000 center/cover no-repeat;cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:12px}
+.thumb .play{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.65);border-radius:6px;padding:2px 8px;font-size:11px}
+.pick{position:absolute;left:8px;top:8px;width:22px;height:22px;border-radius:6px;border:2px solid #fff;background:rgba(0,0,0,.45);cursor:pointer;z-index:2;display:flex;align-items:center;justify-content:center;font-size:14px}
+.card.sel .pick{background:var(--acc2);border-color:var(--acc2)}
+.info{padding:9px 10px;display:flex;flex-direction:column;gap:5px}
+.title{font-weight:600;font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.meta{color:var(--sub);font-size:11px}
+.tags{display:flex;gap:4px;flex-wrap:wrap}
+.tag{font-size:11px;border-radius:5px;padding:0 6px;background:#2a2d33}
+.tag.g{background:#3a3115;color:var(--acc)}
+.tag.t{background:#14304a;color:var(--acc2)}
+.stars{color:var(--acc);font-size:12px;letter-spacing:1px}
+.bulk{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px;display:none;z-index:6}
+.bulk.on{display:block}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;z-index:20;overflow:auto;padding:16px}
+.modal.on{display:block}
+.box{max-width:880px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.player{aspect-ratio:16/9;width:100%;background:#000;border-radius:8px;overflow:hidden;margin-bottom:12px}
+.player iframe{width:100%;height:100%;border:0}
+.nolink{display:flex;height:100%;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:var(--sub)}
+.nolink a{color:#111;background:var(--acc);padding:8px 16px;border-radius:8px;text-decoration:none;font-weight:600}
+label{display:block;color:var(--sub);font-size:12px;margin:10px 0 4px}
+.stars-in span{font-size:22px;cursor:pointer;color:#555}
+.stars-in span.on{color:var(--acc)}
+.empty{color:var(--sub);text-align:center;padding:60px 10px}
+.hint{color:var(--sub);font-size:12px}
+@media(max-width:600px){main{padding:10px}.grid{grid-template-columns:repeat(2,1fr);gap:8px}.frow .lab{width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1>Reference Box</h1>
+    <input id="q" class="grow" placeholder="検索(タイトル・タグ・メモ)">
+    <button class="primary" id="btnAdd">＋ 追加</button>
+    <button id="btnSel">選択</button>
+    <button id="btnMenu">⋯</button>
+  </div>
+  <div class="filters" id="filters"></div>
+</header>
+<main>
+  <div class="count" id="count"></div>
+  <div class="grid" id="grid"></div>
+</main>
+<div class="bulk" id="bulk">
+  <div class="row">
+    <b id="bulkN"></b>
+    <select id="bulkKind" style="width:auto"><option value="genre">ジャンルを付ける</option><option value="tech">技法を付ける</option><option value="tag">タグを付ける</option></select>
+    <input id="bulkVal" class="grow" list="bulkList" placeholder="付ける内容">
+    <datalist id="bulkList"></datalist>
+    <button class="primary" id="bulkApply">付ける</button>
+    <button id="bulkUntag">外す</button>
+    <button class="danger" id="bulkDel">削除</button>
+    <button id="bulkClose">やめる</button>
+  </div>
+</div>
+
+<!-- 追加 -->
+<div class="modal" id="mAdd"><div class="box">
+  <h3 style="margin-top:0">URLを追加</h3>
+  <textarea id="urls" rows="7" placeholder="URLを貼る(複数OK・1行に1つ、または空白区切り)"></textarea>
+  <p class="hint">YouTube / Vimeo はサムネとタイトルを自動で取ります。そのほかのサイトはリンクだけ保存し、あとからサムネ・タイトルを手で入れられます。</p>
+  <div class="row"><button class="primary" id="addGo">追加する</button><button data-close>閉じる</button><span id="addStat" class="hint"></span></div>
+</div></div>
+
+<!-- 詳細 -->
+<div class="modal" id="mView"><div class="box" id="viewBox"></div></div>
+
+<!-- メニュー -->
+<div class="modal" id="mMenu"><div class="box">
+  <h3 style="margin-top:0">メニュー</h3>
+  <div class="row"><button id="btnExport">書き出し(バックアップ)</button><button id="btnImport">読み込み</button><input type="file" id="fileImport" accept=".json" hidden></div>
+  <p class="hint">データはこの端末のブラウザの中だけに保存されます。Mac と iPhone の内容を揃えるときは、片方で書き出し、もう片方で読み込みます(読み込みは、同じURLを足す形で、重複は入りません)。</p>
+  <label>ジャンルの選択肢(カンマ区切り)</label><input id="optG">
+  <label>技法の選択肢(カンマ区切り)</label><input id="optT">
+  <div class="row" style="margin-top:12px"><button class="primary" id="optSave">選択肢を保存</button><button data-close>閉じる</button></div>
+</div></div>
+
+<script>
+const KEY='refbox.v1';
+const DEF={genres:['webCM','商品PV','インタビュー','イベント'],techs:['デザイン','実写','モーショングラフィックス']};
+let db=load();
+let F={q:'',genre:null,tech:null,tag:null,star:0}, selMode=false, sel=new Set();
+
+function load(){
+  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.items)return d}catch(e){}
+  return {items:[],genres:[...DEF.genres],techs:[...DEF.techs]};
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('保存できませんでした(容量不足の可能性)。書き出しでバックアップしてください。')}}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---------- URL解析 ---------- */
+function parse(url){
+  let u;try{u=new URL(url)}catch(e){return null}
+  const h=u.hostname.replace(/^www\./,'');
+  let m;
+  if(h==='youtu.be'){return {kind:'yt',id:u.pathname.slice(1).split('/')[0]}}
+  if(h.endsWith('youtube.com')){
+    if(u.searchParams.get('v'))return {kind:'yt',id:u.searchParams.get('v')};
+    if(m=u.pathname.match(/^\/(shorts|embed|live)\/([\w-]{6,})/))return {kind:'yt',id:m[2]};
+  }
+  if(h==='vimeo.com'||h==='player.vimeo.com'){
+    if(m=u.pathname.match(/(\d{6,})/))return {kind:'vm',id:m[1],hash:u.searchParams.get('h')||(u.pathname.match(/\/\d+\/(\w+)/)||[])[1]||''};
+  }
+  return {kind:'web',host:h};
+}
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
+
+async function makeItem(url){
+  const p=parse(url);if(!p)return null;
+  const it={id:uid(),url,kind:p.kind,vid:p.id||'',vhash:p.hash||'',title:'',thumb:'',author:'',genre:[],tech:[],tags:[],star:0,memo:'',added:Date.now()};
+  try{
+    if(p.kind==='yt'){
+      it.thumb=`https://img.youtube.com/vi/${p.id}/hqdefault.jpg`;
+      const j=await getJSON('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent(url));
+      it.title=j.title;it.author=j.author_name||'';
+    }else if(p.kind==='vm'){
+      const j=await getJSON('https://vimeo.com/api/oembed.json?url='+encodeURIComponent(url));
+      it.title=j.title;it.author=j.author_name||'';it.thumb=(j.thumbnail_url||'').replace(/_\d+x\d+/,'_640');
+    }else{
+      const j=await getJSON('https://noembed.com/embed?url='+encodeURIComponent(url));
+      if(!j.error){it.title=j.title||'';it.author=j.author_name||'';it.thumb=j.thumbnail_url||''}
+    }
+  }catch(e){}
+  if(!it.title)it.title=(p.host||p.kind)+' のリンク';
+  return it;
+}
+
+/* ---------- 絞り込み ---------- */
+function visible(){
+  const q=F.q.trim().toLowerCase();
+  return db.items.filter(i=>{
+    if(F.genre&&!i.genre.includes(F.genre))return false;
+    if(F.tech&&!i.tech.includes(F.tech))return false;
+    if(F.tag&&!i.tags.includes(F.tag))return false;
+    if(F.star&&i.star<F.star)return false;
+    if(q){const hay=[i.title,i.author,i.memo,i.url,...i.genre,...i.tech,...i.tags].join(' ').toLowerCase();
+      if(!q.split(/\s+/).every(w=>hay.includes(w)))return false}
+    return true;
+  }).sort((a,b)=>b.added-a.added);
+}
+const allTags=()=>[...new Set(db.items.flatMap(i=>i.tags))].sort();
+
+function renderFilters(){
+  const row=(lab,arr,key)=>`<div class="frow"><span class="lab">${lab}</span>${arr.map(v=>`<span class="chip ${F[key]===v?'on':''}" data-f="${key}" data-v="${esc(v)}">${esc(v)}</span>`).join('')}</div>`;
+  let h=row('ジャンル',db.genres,'genre')+row('技法',db.techs,'tech');
+  const t=allTags();if(t.length)h+=row('タグ',t,'tag');
+  h+=`<div class="frow"><span class="lab">星</span>${[3,4,5].map(n=>`<span class="chip ${F.star===n?'on':''}" data-f="star" data-v="${n}">★${n}以上</span>`).join('')}</div>`;
+  $('#filters').innerHTML=h;
+}
+function thumbStyle(i){return i.thumb?`style="background-image:url('${esc(i.thumb)}')"`:''}
+function render(){
+  renderFilters();
+  const list=visible();
+  $('#count').textContent=`${list.length} 本 / 全 ${db.items.length} 本`;
+  if(!db.items.length){$('#grid').innerHTML='<div class="empty" style="grid-column:1/-1">まだありません。「＋ 追加」からURLを貼ってください。</div>';return}
+  $('#grid').innerHTML=list.map(i=>`
+  <div class="card ${sel.has(i.id)?'sel':''}" data-id="${i.id}">
+    ${selMode?`<div class="pick" data-pick="${i.id}">${sel.has(i.id)?'✓':''}</div>`:''}
+    <div class="thumb" ${thumbStyle(i)} data-open="${i.id}">${i.thumb?'':'サムネなし'}<span class="play">${i.kind==='web'?'リンク':'再生'}</span></div>
+    <div class="info">
+      <div class="title" data-open="${i.id}">${esc(i.title)}</div>
+      <div class="meta">${esc(i.author)}</div>
+      <div class="tags">${i.genre.map(v=>`<span class="tag g">${esc(v)}</span>`).join('')}${i.tech.map(v=>`<span class="tag t">${esc(v)}</span>`).join('')}${i.tags.map(v=>`<span class="tag">#${esc(v)}</span>`).join('')}</div>
+      ${i.star?`<div class="stars">${'★'.repeat(i.star)}</div>`:''}
+    </div>
+  </div>`).join('');
+  $('#bulk').classList.toggle('on',selMode);
+  $('#bulkN').textContent=`${sel.size} 本選択中`;
+  fillBulkList();
+}
+function fillBulkList(){
+  const k=$('#bulkKind').value;
+  const arr=k==='genre'?db.genres:k==='tech'?db.techs:allTags();
+  $('#bulkList').innerHTML=arr.map(v=>`<option value="${esc(v)}">`).join('');
+}
+
+/* ---------- 詳細 ---------- */
+function playerHTML(i){
+  if(i.kind==='yt')return `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(i.vid)}?mute=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  if(i.kind==='vm')return `<iframe src="https://player.vimeo.com/video/${encodeURIComponent(i.vid)}?muted=1${i.vhash?'&h='+encodeURIComponent(i.vhash):''}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+  return `<div class="nolink"><div>このサイトはアプリ内で再生できません</div><a href="${esc(i.url)}" target="_blank" rel="noopener">元のページを開く</a></div>`;
+}
+function openView(id){
+  const i=db.items.find(x=>x.id===id);if(!i)return;
+  const chips=(arr,key,cur)=>arr.map(v=>`<span class="chip sm ${cur.includes(v)?'on':''}" data-t="${key}" data-v="${esc(v)}">${esc(v)}</span>`).join('');
+  $('#viewBox').dataset.id=id;
+  $('#viewBox').innerHTML=`
+   <div class="player">${playerHTML(i)}</div>
+   <label>タイトル</label><input id="vTitle" value="${esc(i.title)}">
+   <div class="hint" style="margin-top:6px"><a href="${esc(i.url)}" target="_blank" rel="noopener" style="color:var(--acc2)">元のページを開く</a> ${esc(i.author)}</div>
+   <label>ジャンル</label><div class="frow" id="vG">${chips(db.genres,'genre',i.genre)}</div>
+   <label>技法</label><div class="frow" id="vT">${chips(db.techs,'tech',i.tech)}</div>
+   <label>タグ(カンマ区切り・自由)</label><input id="vTags" list="tagList" value="${esc(i.tags.join(', '))}"><datalist id="tagList">${allTags().map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
+   <label>星</label><div class="stars-in" id="vStar">${[1,2,3,4,5].map(n=>`<span data-n="${n}" class="${i.star>=n?'on':''}">★</span>`).join('')}</div>
+   <label>メモ</label><textarea id="vMemo" rows="3">${esc(i.memo)}</textarea>
+   ${i.kind==='web'||!i.thumb?`<label>サムネ(画像URL、または画像ファイルを選ぶ)</label><input id="vThumb" value="${esc(i.thumb.startsWith('data:')?'':i.thumb)}" placeholder="https://..."><input type="file" id="vThumbFile" accept="image/*" style="margin-top:6px">`:''}
+   <div class="row" style="margin-top:14px"><button class="primary" id="vSave">保存</button><button data-close>閉じる</button><span class="grow"></span><button class="danger" id="vDel">削除</button></div>`;
+  $('#mView').classList.add('on');
+}
+function closeAll(){
+  document.querySelectorAll('.modal.on').forEach(m=>m.classList.remove('on'));
+  $('#viewBox').innerHTML=''; // 再生を止める
+}
+function imgToData(file){
+  return new Promise(res=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+    const w=480,h=Math.round(im.height*w/im.width),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);res(c.toDataURL('image/jpeg',.8))};im.src=r.result};r.readAsDataURL(file)});
+}
+
+/* ---------- イベント ---------- */
+document.addEventListener('click',async e=>{
+  const t=e.target;
+  if(t.matches('[data-close]')||t.classList.contains('modal')&&t===e.target){closeAll();return}
+  const f=t.closest('[data-f]');
+  if(f){const k=f.dataset.f,v=k==='star'?+f.dataset.v:f.dataset.v;F[k]=F[k]===v?(k==='star'?0:null):v;render();return}
+  const pk=t.closest('[data-pick]');
+  if(pk){const id=pk.dataset.pick;sel.has(id)?sel.delete(id):sel.add(id);render();return}
+  const op=t.closest('[data-open]');
+  if(op){if(selMode){const id=op.dataset.open;sel.has(id)?sel.delete(id):sel.add(id);render()}else openView(op.dataset.open);return}
+  const chip=t.closest('#viewBox [data-t]');
+  if(chip){chip.classList.toggle('on');return}
+  const st=t.closest('#vStar span');
+  if(st){const n=+st.dataset.n,cur=document.querySelectorAll('#vStar span.on').length;document.querySelectorAll('#vStar span').forEach(s=>s.classList.toggle('on',n!==cur&&+s.dataset.n<=n));return}
+});
+$('#btnAdd').onclick=()=>{$('#urls').value='';$('#addStat').textContent='';$('#mAdd').classList.add('on');$('#urls').focus()};
+$('#addGo').onclick=async()=>{
+  const urls=[...new Set($('#urls').value.split(/\s+/).map(s=>s.trim()).filter(s=>/^https?:\/\//.test(s)))];
+  if(!urls.length){$('#addStat').textContent='URLが見つかりません';return}
+  const have=new Set(db.items.map(i=>i.url));const todo=urls.filter(u=>!have.has(u));
+  let n=0,fail=0;$('#addGo').disabled=true;
+  const queue=[...todo];
+  await Promise.all(Array.from({length:4},async()=>{while(queue.length){const u=queue.shift();const it=await makeItem(u);if(it){db.items.push(it);if(it.kind==='web'&&!it.thumb)fail++}n++;$('#addStat').textContent=`${n} / ${todo.length}`}}));
+  save();$('#addGo').disabled=false;
+  $('#addStat').textContent=`${todo.length} 本追加${urls.length-todo.length?`(重複 ${urls.length-todo.length} 本は除く)`:''}${fail?`。${fail} 本はサムネなし(あとで手動で設定できます)`:''}`;
+  $('#urls').value='';render();
+};
+$('#q').oninput=e=>{F.q=e.target.value;render()};
+$('#btnSel').onclick=()=>{selMode=!selMode;sel.clear();$('#btnSel').textContent=selMode?'選択を終える':'選択';render()};
+$('#bulkClose').onclick=()=>$('#btnSel').click();
+$('#bulkKind').onchange=fillBulkList;
+function bulk(add){
+  const v=$('#bulkVal').value.trim(),k=$('#bulkKind').value;if(!v||!sel.size)return;
+  const field=k==='genre'?'genre':k==='tech'?'tech':'tags';
+  if(add){if(k==='genre'&&!db.genres.includes(v))db.genres.push(v);if(k==='tech'&&!db.techs.includes(v))db.techs.push(v)}
+  db.items.forEach(i=>{if(sel.has(i.id)){const a=i[field];if(add){if(!a.includes(v))a.push(v)}else i[field]=a.filter(x=>x!==v)}});
+  save();$('#bulkVal').value='';render();
+}
+$('#bulkApply').onclick=()=>bulk(true);
+$('#bulkUntag').onclick=()=>bulk(false);
+$('#bulkDel').onclick=()=>{if(!sel.size||!confirm(`${sel.size} 本を削除します。元に戻せません。`))return;db.items=db.items.filter(i=>!sel.has(i.id));sel.clear();save();render()};
+
+document.addEventListener('click',async e=>{
+  const id=$('#viewBox').dataset.id;
+  if(e.target.id==='vSave'){
+    const i=db.items.find(x=>x.id===id);if(!i)return;
+    i.title=$('#vTitle').value.trim()||i.title;
+    i.genre=[...document.querySelectorAll('#vG .on')].map(c=>c.dataset.v);
+    i.tech=[...document.querySelectorAll('#vT .on')].map(c=>c.dataset.v);
+    i.tags=[...new Set($('#vTags').value.split(/[,、]/).map(s=>s.trim().replace(/^#/,'')).filter(Boolean))];
+    i.star=document.querySelectorAll('#vStar span.on').length;
+    i.memo=$('#vMemo').value;
+    const tu=$('#vThumb');if(tu&&tu.value.trim())i.thumb=tu.value.trim();
+    const tf=$('#vThumbFile');if(tf&&tf.files[0])i.thumb=await imgToData(tf.files[0]);
+    save();closeAll();render();
+  }
+  if(e.target.id==='vDel'){if(!confirm('このリファレンスを削除します。元に戻せません。'))return;db.items=db.items.filter(x=>x.id!==id);save();closeAll();render()}
+});
+
+/* メニュー */
+$('#btnMenu').onclick=()=>{$('#optG').value=db.genres.join(', ');$('#optT').value=db.techs.join(', ');$('#mMenu').classList.add('on')};
+$('#optSave').onclick=()=>{
+  const sp=s=>[...new Set(s.split(/[,、]/).map(x=>x.trim()).filter(Boolean))];
+  db.genres=sp($('#optG').value);db.techs=sp($('#optT').value);save();closeAll();render();
+};
+$('#btnExport').onclick=()=>{
+  const b=new Blob([JSON.stringify(db,null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`reference-box_${new Date().toISOString().slice(0,10)}.json`;a.click();
+};
+$('#btnImport').onclick=()=>$('#fileImport').click();
+$('#fileImport').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;
+    const have=new Map(db.items.map(i=>[i.url,i]));let add=0;
+    d.items.forEach(i=>{if(!have.has(i.url)){db.items.push(i);add++}});
+    (d.genres||[]).forEach(v=>{if(!db.genres.includes(v))db.genres.push(v)});
+    (d.techs||[]).forEach(v=>{if(!db.techs.includes(v))db.techs.push(v)});
+    save();closeAll();render();alert(`${add} 本を読み込みました。`);
+  }catch(err){alert('読み込めませんでした。書き出したファイルを選んでください。')}
+  e.target.value='';
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
+render();
+</script>
+</body>
+</html>
