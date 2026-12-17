@@ -78,12 +78,29 @@ aside.on{display:block}
 .modal.on{display:block}
 .box{max-width:720px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
 label{display:block;color:var(--sub);font-size:12px;margin:10px 0 4px}
+/* 編集（名前直し・削除・並べ替え） */
+.editbar{display:none;margin-top:10px;padding:8px 12px;border-radius:8px;background:var(--chip);color:var(--chipText);font-size:12px;align-items:center;gap:10px}
+body.edit .editbar{display:flex}
+body.edit #btnEdit{background:var(--acc);color:var(--accText);border-color:var(--acc);font-weight:600}
+.ed{display:none;margin-left:5px;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;font-size:11px;font-weight:400;background:#fff;border:1px solid var(--line);color:var(--sub);cursor:pointer;vertical-align:middle}
+.ed.del:hover{color:#d64545;border-color:#d64545}
+body.edit .ed{display:inline-flex}
+body.edit .techs,body.edit .subs,body.edit .cross{flex-wrap:wrap;overflow:visible;white-space:normal}
+body.edit .techs{row-gap:2px}
+body.edit [data-drag]{cursor:grab;touch-action:none}
+body.edit .card[data-drag]{touch-action:auto;user-select:none}
+.handle{display:none;position:absolute;right:6px;top:6px;z-index:3;width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.92);color:var(--text);align-items:center;justify-content:center;font-size:16px;cursor:grab;touch-action:none}
+body.edit .handle{display:flex}
+.dragging{opacity:.3}
+.ghost{position:fixed;pointer-events:none;z-index:50;opacity:.92;box-shadow:0 10px 28px rgba(0,0,0,.22);background:#fff;border-radius:10px;margin:0}
+.addtab{color:var(--sub);font-weight:400}
 @media(max-width:899px){
   aside{position:fixed;inset:0;width:auto;max-height:none;z-index:15;border:0;padding:12px 14px 24px}
 }
 @media(max-width:600px){
   header{padding:10px 14px 0}
-  .top{flex-wrap:wrap}.top h1{flex:1}.top #q{order:5;flex-basis:100%;margin-top:8px}
+  .top{flex-wrap:wrap;gap:6px}.top h1{flex:1;font-size:13px;margin-right:0}.top #q{order:5;flex-basis:100%;margin-top:8px}
+  .top button{padding:6px 9px}
   .techs{gap:20px}.tab{font-size:17px}
   .subs{padding:10px 14px 2px}
   .cross{padding:8px 14px 10px;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
@@ -101,9 +118,11 @@ label{display:block;color:var(--sub);font-size:12px;margin:10px 0 4px}
     <h1>Reference Box</h1>
     <input id="q" class="grow" placeholder="検索（タイトル・分類・タグ・メモ）">
     <button class="primary" id="btnAdd">＋ 追加</button>
+    <button id="btnEdit">編集</button>
     <button id="btnSel">選択</button>
     <button id="btnMenu">⋯</button>
   </div>
+  <div class="editbar"><span class="grow">編集中：✎ で名前を直す・× で消す・ドラッグで並べ替え（サムネは右上の ⠿ をつかむ）</span><button id="btnEditEnd">終わる</button></div>
   <div class="techs" id="techs"></div>
 </header>
 <div class="subs" id="subs"></div>
@@ -139,11 +158,8 @@ label{display:block;color:var(--sub);font-size:12px;margin:10px 0 4px}
   <h3 style="margin-top:0">メニュー</h3>
   <div class="row"><button id="btnExport">書き出し（バックアップ）</button><button id="btnImport">読み込み</button><input type="file" id="fileImport" accept=".json" hidden></div>
   <p class="hint">データはこの端末のブラウザの中だけに保存されます。Mac と iPhone の内容を揃えるときは、片方で書き出し、もう片方で読み込みます（読み込みは、同じURLを足す形で、重複は入りません）。</p>
-  <label>技法（カンマ区切り・並び順もこの通り）</label><input id="optT">
-  <div id="optSubs"></div>
-  <label>ジャンル（カンマ区切り）</label><input id="optG">
-  <p class="hint">名前を消すと、その分類は選択肢から消えます。名前を変えると、前の名前で付けた分の印は外れます。</p>
-  <div class="row" style="margin-top:12px"><button class="primary" id="optSave">選択肢を保存</button><button data-close>閉じる</button></div>
+  <p class="hint">分類（技法・小分類・ジャンル）の名前直し・削除・並べ替えは、上の「編集」からできます。</p>
+  <div class="row" style="margin-top:12px"><button data-close>閉じる</button></div>
 </div></div>
 
 <script>
@@ -173,6 +189,10 @@ function migrate(d){
     d.v=2;
   }
   d.items.forEach(i=>{i.tech=i.tech||[];i.sub=i.sub||{};i.genre=i.genre||[];i.tags=i.tags||[];i.memo=i.memo||'';i.thumb=i.thumb||'';i.author=i.author||''});
+  /* 並び順：まだ順番の無い動画は、今までの並び（新しい順）で後ろに付ける */
+  const has=d.items.filter(i=>typeof i.order==='number');
+  let next=has.length?Math.max(...has.map(i=>i.order))+1:0;
+  d.items.filter(i=>typeof i.order!=='number').sort((a,b)=>(b.added||0)-(a.added||0)).forEach(i=>{i.order=next++});
   return d;
 }
 function load(){
@@ -187,7 +207,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const techOf=n=>db.techs.find(t=>t.name===n);
 const subsOf=(i,t)=>(i.sub[t]||[]);
 
-let F={q:'',tech:null,sub:null,genre:null,tag:null,uncat:false}, selMode=false, sel=new Set(), cur=null;
+let F={q:'',tech:null,sub:null,genre:null,tag:null,uncat:false}, selMode=false, editMode=false, sel=new Set(), cur=null;
+const minOrder=()=>db.items.length?Math.min(...db.items.map(i=>i.order)):0;
+const maxOrder=()=>db.items.length?Math.max(...db.items.map(i=>i.order)):0;
 
 /* ---------- URL解析 ---------- */
 function parse(url){
@@ -238,24 +260,27 @@ function visible(){
     if(q){const hay=[i.title,i.author,i.memo,i.url,...i.tech,...Object.values(i.sub).flat(),...i.genre,...i.tags].join(' ').toLowerCase();
       if(!q.split(/\s+/).every(w=>hay.includes(w)))return false}
     return true;
-  }).sort((a,b)=>b.added-a.added);
+  }).sort((a,b)=>a.order-b.order);
 }
 const allTags=()=>[...new Set(db.items.flatMap(i=>i.tags))].sort();
 
 function renderTop(){
   const n=t=>db.items.filter(i=>i.tech.includes(t)).length;
+  const ed=(kind,name,tech)=>`<span class="ed" data-ren="${kind}" data-name="${esc(name)}"${tech?` data-t="${esc(tech)}"`:''} title="名前を直す">✎</span><span class="ed del" data-delc="${kind}" data-name="${esc(name)}"${tech?` data-t="${esc(tech)}"`:''} title="消す">×</span>`;
   $('#techs').innerHTML=`<div class="tab ${!F.tech?'on':''}" data-tech="">All<small>${db.items.length}</small></div>`+
-    db.techs.map(t=>`<div class="tab ${F.tech===t.name?'on':''}" data-tech="${esc(t.name)}">${esc(t.name)}<small>${n(t.name)}</small></div>`).join('');
+    db.techs.map(t=>`<div class="tab ${F.tech===t.name?'on':''}" data-tech="${esc(t.name)}" data-drag="tech" data-name="${esc(t.name)}">${esc(t.name)}<small>${n(t.name)}</small>${ed('tech',t.name)}</div>`).join('')+
+    (editMode?`<div class="tab addtab" data-addtech>＋ 技法を足す</div>`:'');
   const t=F.tech&&techOf(F.tech);
   if(t){
     const c=s=>db.items.filter(i=>subsOf(i,t.name).includes(s)).length;
     $('#subs').style.display='';
     $('#subs').innerHTML=`<span class="chip ${!F.sub?'on':''}" data-sub="">All</span>`+
-      t.subs.map(s=>`<span class="chip ${F.sub===s?'on':''}" data-sub="${esc(s)}">${esc(s)}<small>${c(s)}</small></span>`).join('')+
+      t.subs.map(s=>`<span class="chip ${F.sub===s?'on':''}" data-sub="${esc(s)}" data-drag="sub" data-name="${esc(s)}">${esc(s)}<small>${c(s)}</small>${ed('sub',s,t.name)}</span>`).join('')+
       `<span class="chip add" data-addsub="${esc(t.name)}">＋ 足す</span>`;
   }else{$('#subs').style.display='none';$('#subs').innerHTML=''}
   const tags=allTags();
-  $('#cross').innerHTML=`ジャンル ${db.genres.map(g=>`<span class="chip ${F.genre===g?'on':''}" data-genre="${esc(g)}">${esc(g)}</span>`).join('')}`+
+  $('#cross').innerHTML=`ジャンル ${db.genres.map(g=>`<span class="chip ${F.genre===g?'on':''}" data-genre="${esc(g)}" data-drag="genre" data-name="${esc(g)}">${esc(g)}${ed('genre',g)}</span>`).join('')}`+
+    (editMode?`<span class="chip add" data-addgenrerow>＋ 足す</span>`:'')+
     `<span class="sep"></span><select id="tagSel"><option value="">タグ</option>${tags.map(v=>`<option ${F.tag===v?'selected':''} value="${esc(v)}">#${esc(v)}</option>`).join('')}</select>`+
     `<span class="sep"></span><span class="chip ${F.uncat?'on':''}" data-uncat>未分類だけ<small>${db.items.filter(uncategorized).length}</small></span>`;
 }
@@ -269,8 +294,9 @@ function render(){
   if(!db.items.length){$('#grid').innerHTML='<div class="empty">まだありません。「＋ 追加」からURLを貼ってください。</div>'}
   else if(!list.length){$('#grid').innerHTML='<div class="empty">この条件の動画はありません。</div>'}
   else $('#grid').innerHTML=list.map(i=>`
-  <div class="card ${sel.has(i.id)?'sel':''} ${cur===i.id?'cur':''}" data-id="${i.id}">
+  <div class="card ${sel.has(i.id)?'sel':''} ${cur===i.id?'cur':''}" data-id="${i.id}" data-drag="item">
     ${selMode?`<div class="pick" data-pick="${i.id}">${sel.has(i.id)?'✓':''}</div>`:''}
+    <div class="handle" title="ドラッグで並べ替え">⠿</div>
     <div class="th" ${thumbStyle(i)} data-open="${i.id}">${i.thumb?'':'サムネなし'}${i.kind==='web'?'<span class="kind">リンク</span>':''}</div>
     <div class="ti" data-open="${i.id}">${esc(i.title)}</div>
     <div class="mt">${esc(i.author)}</div>
@@ -326,6 +352,104 @@ function imgToData(file){
   return new Promise(res=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
     const w=480,h=Math.round(im.height*w/im.width),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);res(c.toDataURL('image/jpeg',.8))};im.src=r.result};r.readAsDataURL(file)});
 }
+/* ---------- 分類の名前直し・削除 ---------- */
+const askName=(msg,def='')=>((prompt(msg,def)||'').trim()||null);
+function refreshPane(){const ci=curItem();if(ci)renderPaneBody(ci)}
+/* 名前を変える。同じ名前がもうあれば、ひとつにまとめる */
+function renameInList(arr,old,nw){return arr.includes(nw)?arr.filter(x=>x!==old):arr.map(x=>x===old?nw:x)}
+function renameCat(kind,name,tn){
+  const label=kind==='tech'?'技法':kind==='sub'?`${tn} の小分類`:'ジャンル';
+  const nw=askName(`${label}「${name}」の新しい名前`,name);if(!nw||nw===name)return;
+  const exists=kind==='tech'?!!techOf(nw):kind==='sub'?techOf(tn).subs.includes(nw):db.genres.includes(nw);
+  if(exists&&!confirm(`「${nw}」はもうあります。「${name}」を「${nw}」にまとめますか？\n（付けてある動画は「${nw}」に移ります）`))return;
+  if(kind==='tech'){
+    const src=techOf(name),dst=techOf(nw);
+    if(dst){dst.subs=uniq([...dst.subs,...src.subs]);db.techs=db.techs.filter(t=>t!==src)}else src.name=nw;
+    db.items.forEach(i=>{if(!i.tech.includes(name))return;
+      i.tech=uniq(i.tech.map(x=>x===name?nw:x));
+      const s=uniq([...(i.sub[nw]||[]),...(i.sub[name]||[])]);delete i.sub[name];if(s.length)i.sub[nw]=s});
+    if(F.tech===name)F.tech=nw;
+  }else if(kind==='sub'){
+    const t=techOf(tn);t.subs=renameInList(t.subs,name,nw);
+    db.items.forEach(i=>{const a=i.sub[tn];if(a&&a.includes(name))i.sub[tn]=uniq(a.map(x=>x===name?nw:x))});
+    if(F.tech===tn&&F.sub===name)F.sub=nw;
+  }else{
+    db.genres=renameInList(db.genres,name,nw);
+    db.items.forEach(i=>{if(i.genre.includes(name))i.genre=uniq(i.genre.map(x=>x===name?nw:x))});
+    if(F.genre===name)F.genre=nw;
+  }
+  save();render();refreshPane();
+}
+function deleteCat(kind,name,tn){
+  const n=kind==='tech'?db.items.filter(i=>i.tech.includes(name)).length:kind==='sub'?db.items.filter(i=>subsOf(i,tn).includes(name)).length:db.items.filter(i=>i.genre.includes(name)).length;
+  const what=kind==='tech'?`技法「${name}」（中の小分類ごと）`:kind==='sub'?`${tn} の小分類「${name}」`:`ジャンル「${name}」`;
+  if(!confirm(`${what}を消しますか？${n?`\n付けてある ${n} 本からは外れます（動画そのものは消えません）`:''}`))return;
+  if(kind==='tech'){
+    db.techs=db.techs.filter(t=>t.name!==name);
+    db.items.forEach(i=>{i.tech=i.tech.filter(x=>x!==name);delete i.sub[name]});
+    if(F.tech===name){F.tech=null;F.sub=null}
+  }else if(kind==='sub'){
+    const t=techOf(tn);t.subs=t.subs.filter(x=>x!==name);
+    db.items.forEach(i=>{const a=i.sub[tn];if(!a)return;i.sub[tn]=a.filter(x=>x!==name);if(!i.sub[tn].length)delete i.sub[tn]});
+    if(F.sub===name)F.sub=null;
+  }else{
+    db.genres=db.genres.filter(x=>x!==name);
+    db.items.forEach(i=>{i.genre=i.genre.filter(x=>x!==name)});
+    if(F.genre===name)F.genre=null;
+  }
+  save();render();refreshPane();
+}
+
+/* ---------- ドラッグで並べ替え（マウスも指も） ---------- */
+let drag=null, suppressClick=false;
+document.addEventListener('pointerdown',e=>{
+  if(!editMode||(e.pointerType==='mouse'&&e.button!==0)||e.target.closest('.ed'))return;
+  const el=e.target.closest('[data-drag]');if(!el)return;
+  if(el.dataset.drag==='item'&&e.pointerType!=='mouse'&&!e.target.closest('.handle'))return; // 指はサムネの ⠿ だけ（ほかは画面のスクロール）
+  drag={el,kind:el.dataset.drag,x:e.clientX,y:e.clientY,started:false};
+});
+document.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(!drag.started){
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+    const r=drag.el.getBoundingClientRect();
+    const g=drag.el.cloneNode(true);g.classList.add('ghost');g.classList.remove('dragging');
+    g.style.width=r.width+'px';g.style.height=r.height+'px';
+    document.body.appendChild(g);
+    Object.assign(drag,{started:true,ghost:g,ox:e.clientX-r.left,oy:e.clientY-r.top});
+    drag.el.classList.add('dragging');
+  }
+  e.preventDefault();
+  drag.ghost.style.left=(e.clientX-drag.ox)+'px';drag.ghost.style.top=(e.clientY-drag.oy)+'px';
+  const over=document.elementFromPoint(e.clientX,e.clientY);
+  const tgt=over&&over.closest(`[data-drag="${drag.kind}"]`);
+  if(tgt&&tgt!==drag.el&&tgt.parentNode===drag.el.parentNode){
+    const sib=[...drag.el.parentNode.children];
+    if(sib.indexOf(drag.el)<sib.indexOf(tgt))tgt.after(drag.el);else tgt.before(drag.el);
+  }
+  if(e.clientY<60)window.scrollBy(0,-14);else if(e.clientY>innerHeight-60)window.scrollBy(0,14);
+},{passive:false});
+function endDrag(){
+  if(!drag)return;const d=drag;drag=null;
+  if(!d.started)return;
+  d.ghost.remove();d.el.classList.remove('dragging');
+  suppressClick=true;setTimeout(()=>suppressClick=false,50);
+  const names=[...d.el.parentNode.querySelectorAll(`[data-drag="${d.kind}"]`)].map(x=>x.dataset.name);
+  if(d.kind==='tech')db.techs=names.map(n=>techOf(n)).filter(Boolean);
+  else if(d.kind==='sub'){const t=techOf(F.tech);if(t)t.subs=names}
+  else if(d.kind==='genre')db.genres=names;
+  else{ /* サムネ：見えている動画どうしの順番だけ入れ替える（隠れている動画の位置は変えない） */
+    const ids=[...d.el.parentNode.querySelectorAll('[data-drag="item"]')].map(x=>x.dataset.id);
+    const items=ids.map(id=>db.items.find(i=>i.id===id));
+    const slots=items.map(i=>i.order).sort((a,b)=>a-b);
+    items.forEach((it,k)=>it.order=slots[k]);
+  }
+  save();render();refreshPane();
+}
+document.addEventListener('pointerup',endDrag);
+document.addEventListener('pointercancel',endDrag);
+document.addEventListener('click',e=>{if(suppressClick){e.stopPropagation();e.preventDefault();suppressClick=false}},true);
+
 function addSub(techName){
   const t=techOf(techName);if(!t)return null;
   const v=(prompt(`${techName} に足す小分類の名前`)||'').trim();if(!v)return null;
@@ -339,6 +463,10 @@ document.addEventListener('click',async e=>{
   if(t.matches('[data-close]')||t.classList.contains('modal')){closeModals();return}
   if(t.closest('[data-closepane]')){closePane();return}
   let el;
+  if(el=t.closest('[data-ren]')){renameCat(el.dataset.ren,el.dataset.name,el.dataset.t);return}
+  if(el=t.closest('[data-delc]')){deleteCat(el.dataset.delc,el.dataset.name,el.dataset.t);return}
+  if(t.closest('[data-addtech]')){const v=askName('足す技法の名前');if(!v)return;if(!techOf(v))db.techs.push({name:v,subs:[]});save();render();return}
+  if(t.closest('[data-addgenrerow]')){const v=askName('足すジャンルの名前');if(!v)return;if(!db.genres.includes(v))db.genres.push(v);save();render();refreshPane();return}
   if(el=t.closest('[data-tech]')){const v=el.dataset.tech||null;F.tech=F.tech===v?F.tech:v;F.sub=null;render();return}
   if(el=t.closest('#subs [data-sub]')){F.sub=el.dataset.sub||null;render();return}
   if(el=t.closest('[data-addsub]')){
@@ -380,13 +508,13 @@ $('#addGo').onclick=async()=>{
   const have=new Set(db.items.map(i=>i.url));const todo=urls.filter(u=>!have.has(u));
   let n=0,fail=0;$('#addGo').disabled=true;
   const queue=[...todo];
-  await Promise.all(Array.from({length:4},async()=>{while(queue.length){const u=queue.shift();const it=await makeItem(u);if(it){db.items.push(it);if(it.kind==='web'&&!it.thumb)fail++}n++;$('#addStat').textContent=`${n} / ${todo.length}`}}));
+  await Promise.all(Array.from({length:4},async()=>{while(queue.length){const u=queue.shift();const it=await makeItem(u);if(it){it.order=minOrder()-1;db.items.push(it);if(it.kind==='web'&&!it.thumb)fail++}n++;$('#addStat').textContent=`${n} / ${todo.length}`}}));
   save();$('#addGo').disabled=false;
   $('#addStat').textContent=`${todo.length} 本追加${urls.length-todo.length?`（重複 ${urls.length-todo.length} 本は除く）`:''}${fail?`。${fail} 本はサムネなし（あとで手動で設定できます）`:''}`;
   $('#urls').value='';render();
 };
 $('#q').oninput=e=>{F.q=e.target.value;render()};
-$('#btnSel').onclick=()=>{selMode=!selMode;sel.clear();$('#btnSel').textContent=selMode?'選択を終える':'選択';render()};
+$('#btnSel').onclick=()=>{if(!selMode&&editMode)setEdit(false);selMode=!selMode;sel.clear();$('#btnSel').textContent=selMode?'選択を終える':'選択';render()};
 $('#bulkClose').onclick=()=>$('#btnSel').click();
 $('#bulkKind').onchange=fillBulkList;
 function bulk(add){
@@ -412,23 +540,15 @@ $('#bulkUntag').onclick=()=>bulk(false);
 $('#bulkDel').onclick=()=>{if(!sel.size||!confirm(`${sel.size} 本を削除します。元に戻せません。`))return;if(sel.has(cur))closePane();db.items=db.items.filter(i=>!sel.has(i.id));sel.clear();save();render()};
 
 /* メニュー */
-const split=s=>uniq(s.split(/[,、]/).map(x=>x.trim()).filter(Boolean));
-function fillOptSubs(){
-  const names=split($('#optT').value);
-  const prev={};document.querySelectorAll('#optSubs input').forEach(x=>prev[x.dataset.t]=x.value);
-  $('#optSubs').innerHTML=names.map(n=>{const t=techOf(n);const val=prev[n]!==undefined?prev[n]:(t?t.subs.join(', '):'');
-    return `<label>${esc(n)} の小分類（カンマ区切り）</label><input data-t="${esc(n)}" value="${esc(val)}">`}).join('');
+$('#btnMenu').onclick=()=>$('#mMenu').classList.add('on');
+function setEdit(on){
+  editMode=on;document.body.classList.toggle('edit',on);
+  $('#btnEdit').textContent=on?'完了':'編集';
+  if(on&&selMode)$('#btnSel').click();
+  render();
 }
-$('#btnMenu').onclick=()=>{$('#optT').value=db.techs.map(t=>t.name).join(', ');$('#optSubs').innerHTML='';fillOptSubs();$('#optG').value=db.genres.join(', ');$('#mMenu').classList.add('on')};
-$('#optT').oninput=fillOptSubs;
-$('#optSave').onclick=()=>{
-  db.techs=[...document.querySelectorAll('#optSubs input')].map(x=>({name:x.dataset.t,subs:split(x.value)}));
-  db.genres=split($('#optG').value);
-  if(F.tech&&!techOf(F.tech)){F.tech=null;F.sub=null}
-  if(F.tech&&F.sub&&!techOf(F.tech).subs.includes(F.sub))F.sub=null;
-  if(F.genre&&!db.genres.includes(F.genre))F.genre=null;
-  save();closeModals();render();const ci=curItem();if(ci)renderPaneBody(ci);
-};
+$('#btnEdit').onclick=()=>setEdit(!editMode);
+$('#btnEditEnd').onclick=()=>setEdit(false);
 $('#btnExport').onclick=()=>{
   const b=new Blob([JSON.stringify(db,null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`reference-box_${new Date().toISOString().slice(0,10)}.json`;a.click();
@@ -439,7 +559,7 @@ $('#fileImport').onchange=async e=>{
   try{
     const d=migrate(JSON.parse(await f.text()));if(!d)throw 0;
     const have=new Set(db.items.map(i=>i.url));let add=0;
-    d.items.forEach(i=>{if(!have.has(i.url)){db.items.push(i);add++}});
+    d.items.sort((a,b)=>a.order-b.order).forEach(i=>{if(!have.has(i.url)){i.order=maxOrder()+1;db.items.push(i);add++}});
     d.techs.forEach(t=>{const m=techOf(t.name);if(m)m.subs=uniq([...m.subs,...t.subs]);else db.techs.push(t)});
     d.genres.forEach(v=>{if(!db.genres.includes(v))db.genres.push(v)});
     save();closeModals();render();alert(`${add} 本を読み込みました。`);
